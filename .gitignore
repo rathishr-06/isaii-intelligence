@@ -14,3 +14,7 @@ chroma_db/
 .vscode/
 .idea/
 .DS_Store
+
+# Node (browser tests)
+node_modules/
+package-lock.json

@@ -1,5 +1,9 @@
 # Phase 1 – Repository Audit
 
+> **Outcome (added later):** the original prototype code was not available, so option **B** was
+> chosen: the platform was implemented from the project brief on the same stack. The rest of
+> the repository documents that implementation. The audit below is kept as written.
+
 **Repository:** `rathishr-06/isaii-intelligence` (branch `main`)
 **Audited commit:** `6c6779f` (the repository's only commit)
 **Status:** Audit complete. No application code was found, so none was changed.

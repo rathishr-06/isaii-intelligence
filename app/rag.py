@@ -51,12 +51,25 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-def _friendly_model_error(exc: Exception, what: str) -> ModelUnavailableError:
+def _friendly_model_error(exc: Exception, what: str, provider: str = "ollama", secret: str = "") -> ModelUnavailableError:
     name = type(exc).__name__
     text = str(exc)
-    if "connect" in name.lower() or "connect" in text.lower() or isinstance(exc, (ConnectionError, OSError)):
+    if secret:
+        text = text.replace(secret, "***")
+    low = text.lower()
+    if provider == "gemini":
+        if "api key" in low or "api_key" in low or "permission" in low or "401" in low or "403" in low:
+            return ModelUnavailableError(f"Gemini rejected the API key for {what}. Check GEMINI_API_KEY.")
+        if "429" in low or "quota" in low or "resource_exhausted" in low or "rate limit" in low:
+            return ModelUnavailableError(f"Gemini free-tier quota reached for {what}. Wait a minute (or until tomorrow) and try again.")
+        if "not found" in low or "404" in low:
+            return ModelUnavailableError(f"The Gemini {what} model was not found. Set ISAII_LLM_MODEL / ISAII_EMBEDDING_MODEL to a current model.")
+        if "connect" in name.lower() or "connect" in low or isinstance(exc, (ConnectionError, OSError)):
+            return ModelUnavailableError(f"Could not reach the Gemini API for {what}.")
+        return ModelUnavailableError(f"{what} failed: {name}: {text[:300]}")
+    if "connect" in name.lower() or "connect" in low or isinstance(exc, (ConnectionError, OSError)):
         return ModelUnavailableError(f"Could not reach Ollama for {what}. Is `ollama serve` running?")
-    if "not found" in text.lower():
+    if "not found" in low:
         return ModelUnavailableError(f"The {what} model is not available in Ollama. Run `ollama pull <model>`.")
     return ModelUnavailableError(f"{what} failed: {name}: {text[:300]}")
 
@@ -88,6 +101,9 @@ class RAGService:
             settings.distance_metric,
         )
 
+    def _model_error(self, exc: Exception, what: str) -> ModelUnavailableError:
+        return _friendly_model_error(exc, what, self.settings.llm_provider, self.settings.gemini_api_key)
+
     # ================================================================ config
     def chunking_config(self, source_type: str) -> ChunkingConfig:
         s = self.settings
@@ -105,7 +121,7 @@ class RAGService:
                     batch = [c["text"] for c in chunks[i: i + EMBED_BATCH]]
                     vectors.extend(self.embeddings.embed_documents(batch))
             except Exception as exc:
-                raise _friendly_model_error(exc, "embedding") from exc
+                raise self._model_error(exc, "embedding") from exc
             dims = {len(v) for v in vectors}
             if len(dims) > 1:
                 raise RuntimeError(f"Embedding model returned inconsistent dimensions: {sorted(dims)}")
@@ -374,7 +390,7 @@ class RAGService:
                 try:
                     qvec = self.embeddings.embed_query(q)
                 except Exception as exc:
-                    raise _friendly_model_error(exc, "query embedding") from exc
+                    raise self._model_error(exc, "query embedding") from exc
                 st.set_output(
                     model=self.embeddings.model_name,
                     prefix_applied=self.embeddings.query_prefix,
@@ -427,7 +443,7 @@ class RAGService:
                 try:
                     gen = generate(self.llm, s.llm_model, system_prompt, user_prompt)
                 except Exception as exc:
-                    raise _friendly_model_error(exc, "LLM generation") from exc
+                    raise self._model_error(exc, "LLM generation") from exc
                 st.set_output(**{k: v for k, v in gen.items() if k != "answer"}, answer_chars=len(gen["answer"]))
 
             with self.tracker.stage(run_id, "citation_extraction") as st:
@@ -470,7 +486,7 @@ class RAGService:
         try:
             return inspect_embedding(self.embeddings, text, mode)
         except Exception as exc:
-            raise _friendly_model_error(exc, "embedding") from exc
+            raise self._model_error(exc, "embedding") from exc
 
     def compare_embeddings(self, text_a: str, text_b: str) -> dict:
         from .embedding_service import cosine_similarity
@@ -480,7 +496,7 @@ class RAGService:
             va = self.embeddings.embed_query(text_a)
             vb = self.embeddings.embed_documents([text_b])[0]
         except Exception as exc:
-            raise _friendly_model_error(exc, "embedding") from exc
+            raise self._model_error(exc, "embedding") from exc
         return {
             "model": self.embeddings.model_name,
             "a_mode": "query", "b_mode": "document",
@@ -491,6 +507,29 @@ class RAGService:
         }
 
     def health(self) -> dict:
+        s = self.settings
+        if s.llm_provider == "gemini":
+            backend = self._gemini_status()
+            ollama = {"reachable": False, "models_available": [], "llm_model_present": None,
+                      "embedding_model_present": None, "skipped": True}
+        else:
+            ollama = self._ollama_status()
+            backend = {"provider": "ollama", "label": "Ollama", **ollama}
+        try:
+            store = {"ok": True, "record_count": self.store.count(), "collection": self.store.collection_name}
+        except Exception as exc:
+            store = {"ok": False, "error": type(exc).__name__}
+        return {
+            "status": "ok" if store.get("ok") else "degraded",
+            "provider": s.llm_provider,
+            "model_backend": backend,
+            "ollama": ollama,
+            "vector_store": store,
+            "tokenizer": self.token_counter.describe(),
+            "models": {"llm": s.llm_model, "embedding": s.embedding_model},
+        }
+
+    def _ollama_status(self) -> dict:
         s = self.settings
         ollama = {"reachable": False, "models_available": [], "llm_model_present": None, "embedding_model_present": None}
         try:
@@ -507,17 +546,52 @@ class RAGService:
             ollama["embedding_model_present"] = present(s.embedding_model)
         except Exception as exc:
             ollama["error"] = f"{type(exc).__name__}: Ollama not reachable"
+        return ollama
+
+    _gemini_cache: tuple[float, dict] | None = None
+
+    def _gemini_status(self) -> dict:
+        """Ask the Gemini API which models this key can use (cached for 5 minutes).
+        Listing models does not use generation quota. The key is sent in a header,
+        never in the URL, and never returned."""
+        s = self.settings
+        status = {"provider": "gemini", "label": "Gemini API", "reachable": False, "models_available": [],
+                  "llm_model_present": None, "embedding_model_present": None,
+                  "api_key_configured": bool(s.gemini_api_key)}
+        if not s.gemini_api_key:
+            status["error"] = "GEMINI_API_KEY is not set"
+            return status
+        cached = self._gemini_cache
+        if cached and time.monotonic() - cached[0] < 300:
+            return dict(cached[1])
         try:
-            store = {"ok": True, "record_count": self.store.count(), "collection": self.store.collection_name}
+            names: list[str] = []
+            page = None
+            for _ in range(5):
+                resp = requests.get(
+                    "https://generativelanguage.googleapis.com/v1beta/models",
+                    headers={"x-goog-api-key": s.gemini_api_key},
+                    params={"pageSize": 1000, **({"pageToken": page} if page else {})},
+                    timeout=5,
+                )
+                if resp.status_code in (400, 401, 403):
+                    status["error"] = "Gemini rejected the API key"
+                    return status
+                resp.raise_for_status()
+                body = resp.json()
+                names += [m.get("name", "").removeprefix("models/") for m in body.get("models", [])]
+                page = body.get("nextPageToken")
+                if not page:
+                    break
+            status["reachable"] = True
+            status["models_available"] = sorted(n for n in names if n.startswith("gemini"))
+            status["llm_model_present"] = s.llm_model in names
+            status["embedding_model_present"] = s.embedding_model in names
         except Exception as exc:
-            store = {"ok": False, "error": type(exc).__name__}
-        return {
-            "status": "ok" if store.get("ok") else "degraded",
-            "ollama": ollama,
-            "vector_store": store,
-            "tokenizer": self.token_counter.describe(),
-            "models": {"llm": s.llm_model, "embedding": s.embedding_model},
-        }
+            status["error"] = f"{type(exc).__name__}: Gemini API not reachable"
+            return status
+        self._gemini_cache = (time.monotonic(), dict(status))
+        return status
 
 
 def safe_error_message(exc: Exception) -> str:

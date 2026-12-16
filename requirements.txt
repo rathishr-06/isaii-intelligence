@@ -6,6 +6,7 @@ python-multipart>=0.0.9
 langchain-core>=1.0
 langchain-chroma>=1.0
 langchain-ollama>=1.0
+langchain-google-genai>=4.0  # only used when ISAII_LLM_PROVIDER=gemini
 langchain-text-splitters>=1.0
 chromadb>=1.0
 pypdf>=5.0

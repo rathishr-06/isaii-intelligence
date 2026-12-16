@@ -327,6 +327,8 @@ Every setting can be overridden with an environment variable prefixed `ISAII_`:
 | Variable | Default | Meaning |
 |---|---|---|
 | `ISAII_COMPANY_NAME` | `the company` | Name used in the system prompt |
+| `ISAII_LLM_PROVIDER` | `ollama` | `ollama` (local) or `gemini` (Google Gemini API; models default to `gemini-flash-lite-latest` / `gemini-embedding-001`) |
+| `GEMINI_API_KEY` | unset | Gemini key, only with `ISAII_LLM_PROVIDER=gemini`. Never shown in the UI or API |
 | `ISAII_OLLAMA_BASE_URL` | `http://localhost:11434` | Ollama server |
 | `ISAII_LLM_MODEL` | `qwen2.5:3b` | Chat model |
 | `ISAII_EMBEDDING_MODEL` | `nomic-embed-text` | Embedding model |
@@ -352,7 +354,11 @@ ISAII_COMPANY_NAME="Example Corp" ISAII_RELEVANCE_THRESHOLD=0.55 uvicorn app.mai
 
 ## Deployment
 
-**Free, 24/7 (recommended):** an Oracle Cloud Always Free VM, set up with one
+**Free, permanent link, easiest (recommended):** Render free plan with the Google Gemini API
+as the model provider (`ISAII_LLM_PROVIDER=gemini`), set up from `render.yaml`. See
+[docs/deploy_render.md](docs/deploy_render.md).
+
+**Free, 24/7, keeps Ollama:** an Oracle Cloud Always Free VM, set up with one
 script and served over HTTPS. See [docs/deploy_oracle.md](docs/deploy_oracle.md).
 
 **Free, quick demos:** run the app on your laptop and share it with a
@@ -402,6 +408,7 @@ Then open <http://127.0.0.1:7860/>.
 | [docs/api_reference.md](docs/api_reference.md) | Every endpoint with examples |
 | [docs/troubleshooting.md](docs/troubleshooting.md) | Common problems and the test inventory |
 | [docs/deployment.md](docs/deployment.md) | Deploying to a Hugging Face Space |
+| [docs/deploy_render.md](docs/deploy_render.md) | Free deployment on Render with the Gemini API |
 | [docs/deploy_oracle.md](docs/deploy_oracle.md) | 24/7 free deployment on an Oracle Cloud Always Free VM |
 | [docs/sharing_from_laptop.md](docs/sharing_from_laptop.md) | Sharing the app for free from your laptop with a Cloudflare Tunnel link |
 | [docs/phase1_audit.md](docs/phase1_audit.md) | Initial repository audit |

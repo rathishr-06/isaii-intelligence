@@ -252,13 +252,22 @@ function route() {
 }
 
 // =========================================================== top status
+function backendNote(h, key) {
+  const o = h?.model_backend || (h ? { ...h.ollama, label: "Ollama", provider: "ollama" } : null);
+  if (!o) return "backend unreachable";
+  if (!o.reachable) return `${o.label} unreachable`;
+  if (o.provider === "gemini") return o[key] ? "available in the Gemini API" : "not listed by the Gemini API";
+  return o[key] ? "available in Ollama" : "not pulled in Ollama";
+}
+
 async function refreshTopStatus() {
   try {
     const h = await api("/health");
-    const o = h.ollama;
+    const o = h.model_backend || { ...h.ollama, label: "Ollama", provider: "ollama" };
+    const missing = o.provider === "gemini" ? " not listed" : " not pulled";
     replace($("topStatus"),
-      pill(o.reachable ? "ok" : "bad", o.reachable ? "Ollama connected" : "Ollama unreachable"),
-      o.reachable ? pill(o.llm_model_present ? "ok" : "warn", `LLM ${h.models.llm}${o.llm_model_present ? "" : " not pulled"}`) : null,
+      pill(o.reachable ? "ok" : "bad", o.reachable ? `${o.label} connected` : `${o.label} unreachable`),
+      o.reachable ? pill(o.llm_model_present ? "ok" : "warn", `LLM ${h.models.llm}${o.llm_model_present ? "" : missing}`) : null,
       pill(h.vector_store.ok ? "ok" : "bad", `${fmt.num(h.vector_store.record_count)} vector records`));
     return h;
   } catch (e) {
@@ -275,8 +284,8 @@ async function loadOverview() {
     tile("Vector records", fmt.num(stats.record_count), `collection "${stats.collection_name}"`),
     tile("Indexed documents", fmt.num(stats.document_count), Object.entries(stats.records_by_source_type).map(([k, v]) => `${k}: ${v}`).join(" · ") || "none yet"),
     tile("Embedding dimensions", stats.embedding_dimensions ?? "—", stats.embedding_dimensions ? "read from a stored vector" : "no vectors stored yet"),
-    tile("LLM", cfg?.llm_model ?? "—", h?.ollama.reachable ? (h.ollama.llm_model_present ? "available in Ollama" : "not pulled in Ollama") : "Ollama unreachable", true),
-    tile("Embedding model", cfg?.embedding_model ?? "—", h?.ollama.reachable ? (h.ollama.embedding_model_present ? "available in Ollama" : "not pulled in Ollama") : "Ollama unreachable", true),
+    tile("LLM", cfg?.llm_model ?? "—", backendNote(h, "llm_model_present"), true),
+    tile("Embedding model", cfg?.embedding_model ?? "—", backendNote(h, "embedding_model_present"), true),
     tile("Relevance threshold", cfg ? cfg.relevance_threshold.toFixed(2) : "—", `top-k ${cfg?.retrieval_k}, max ${cfg?.max_context_chunks} chunks`));
   if (stats.embedding_models_in_store && Object.keys(stats.embedding_models_in_store).length > 1) {
     $("overviewTiles").append(el("div", { class: "warn-box", text: `Warning: the store contains vectors from more than one embedding model (${Object.keys(stats.embedding_models_in_store).join(", ")}). Similarity scores across models are meaningless.` }));
@@ -1092,12 +1101,13 @@ async function loadPerformance() {
 // =========================================================== 12. system
 async function loadSystem() {
   const [h, cfg] = await Promise.all([api("/health"), api("/api/config")]);
-  const o = h.ollama;
+  const o = h.model_backend || { ...h.ollama, label: "Ollama", provider: "ollama" };
+  const gem = o.provider === "gemini";
   replace($("sysTiles"),
     tile("Backend", h.status === "ok" ? "✓ OK" : "! Degraded"),
-    tile("Ollama", o.reachable ? "✓ Reachable" : "✕ Unreachable", o.error || `${o.models_available.length} model(s) installed`),
-    tile("LLM model", h.models.llm, o.reachable ? (o.llm_model_present ? "✓ pulled" : "✕ not pulled: run `ollama pull`") : "unknown", true),
-    tile("Embedding model", h.models.embedding, o.reachable ? (o.embedding_model_present ? "✓ pulled" : "✕ not pulled") : "unknown", true),
+    tile(o.label, o.reachable ? "✓ Reachable" : "✕ Unreachable", o.error || `${o.models_available.length} model(s) ${gem ? "available to this key" : "installed"}`),
+    tile("LLM model", h.models.llm, o.reachable ? (o.llm_model_present ? (gem ? "✓ listed by the API" : "✓ pulled") : (gem ? "! not listed by the API" : "✕ not pulled: run `ollama pull`")) : "unknown", true),
+    tile("Embedding model", h.models.embedding, o.reachable ? (o.embedding_model_present ? (gem ? "✓ listed by the API" : "✓ pulled") : (gem ? "! not listed by the API" : "✕ not pulled")) : "unknown", true),
     tile("Vector store", h.vector_store.ok ? `✓ ${fmt.num(h.vector_store.record_count)} records` : "✕ error", h.vector_store.collection, true),
     tile("Tokenizer", h.tokenizer.available ? `✓ ${h.tokenizer.encoding}` : "✕ unavailable", h.tokenizer.available ? "approximate counts" : "token counts shown as unavailable", true));
   const flat = { ...cfg };

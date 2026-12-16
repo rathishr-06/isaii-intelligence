@@ -48,6 +48,25 @@ def build_ollama_embeddings(settings) -> PrefixedEmbeddings:
     return PrefixedEmbeddings(base, settings.embedding_model)
 
 
+def build_gemini_embeddings(settings) -> PrefixedEmbeddings:
+    """Gemini embeddings. LangChain sends task type RETRIEVAL_DOCUMENT for chunks
+    and RETRIEVAL_QUERY for questions, so no text prefixes are added."""
+    from langchain_google_genai import GoogleGenerativeAIEmbeddings
+
+    base = GoogleGenerativeAIEmbeddings(
+        model=settings.embedding_model,
+        google_api_key=settings.gemini_api_key or None,
+        output_dimensionality=settings.gemini_embedding_dimensions,
+    )
+    return PrefixedEmbeddings(base, settings.embedding_model)
+
+
+def build_embeddings(settings) -> PrefixedEmbeddings:
+    if settings.llm_provider == "gemini":
+        return build_gemini_embeddings(settings)
+    return build_ollama_embeddings(settings)
+
+
 def vector_summary(vector: list[float], sample_size: int = 16) -> dict:
     """Describe a real vector without sending all of its values to the browser."""
     n = len(vector)

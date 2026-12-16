@@ -48,6 +48,24 @@ def build_llm(settings) -> BaseChatModel:
     )
 
 
+def build_gemini_llm(settings) -> BaseChatModel:
+    from langchain_google_genai import ChatGoogleGenerativeAI
+
+    return ChatGoogleGenerativeAI(
+        model=settings.llm_model,
+        google_api_key=settings.gemini_api_key or None,
+        temperature=settings.llm_temperature,
+        timeout=settings.llm_timeout_seconds,
+        max_retries=2,
+    )
+
+
+def build_chat_model(settings) -> BaseChatModel:
+    if settings.llm_provider == "gemini":
+        return build_gemini_llm(settings)
+    return build_llm(settings)
+
+
 def build_prompts(company: str, context: str, question: str) -> tuple[str, str]:
     system = SYSTEM_PROMPT_TEMPLATE.format(company=company, abstain=ABSTAIN_ANSWER)
     user = USER_PROMPT_TEMPLATE.format(context=context, question=question)
@@ -73,7 +91,15 @@ def generate(llm: BaseChatModel, model_name: str, system_prompt: str, user_promp
     if completion_tokens and eval_duration_ns:
         tokens_per_second = round(completion_tokens / (eval_duration_ns / 1e9), 2)
 
-    content = message.content if isinstance(message.content, str) else str(message.content)
+    # Some providers (e.g. Gemini) return a list of content blocks; .text joins
+    # the text parts in langchain-core 1.x.
+    text = getattr(message, "text", None)
+    if callable(text) and not isinstance(text, str):  # langchain-core < 1.0: method
+        text = text()
+    if isinstance(text, str):
+        content = str(text)
+    else:
+        content = message.content if isinstance(message.content, str) else str(message.content)
     return {
         "model": model_name,
         "answer": content.strip(),

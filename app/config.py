@@ -15,6 +15,9 @@ from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
+GEMINI_DEFAULT_LLM = "gemini-flash-lite-latest"
+GEMINI_DEFAULT_EMBEDDING = "gemini-embedding-001"
+
 
 def _env(name: str, default, cast=str):
     raw = os.getenv(f"ISAII_{name}")
@@ -31,6 +34,18 @@ class Settings:
     # The company whose PUBLIC information is indexed. Used only in prompts and
     # UI labels. The platform is an unofficial prototype.
     company_name: str = field(default_factory=lambda: _env("COMPANY_NAME", "the company"))
+
+    # ---- Model provider ---------------------------------------------------
+    # "ollama" (default, local models) or "gemini" (Google Gemini API, for hosts
+    # that cannot run Ollama). With "gemini", unset model settings default to
+    # the Gemini models below and documents are sent to Google for embedding
+    # and answering.
+    llm_provider: str = field(default_factory=lambda: _env("LLM_PROVIDER", "ollama").strip().lower())
+    # Read from GEMINI_API_KEY / GOOGLE_API_KEY (no ISAII_ prefix). Never shown.
+    gemini_api_key: str = field(
+        default_factory=lambda: os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or "", repr=False
+    )
+    gemini_embedding_dimensions: int = field(default_factory=lambda: _env("GEMINI_EMBEDDING_DIMENSIONS", 768, int))
 
     # ---- Models (Ollama) --------------------------------------------------
     ollama_base_url: str = field(default_factory=lambda: _env("OLLAMA_BASE_URL", "http://localhost:11434"))
@@ -99,6 +114,19 @@ class Settings:
         )
     )
 
+    def __post_init__(self) -> None:
+        if self.llm_provider == "gemini":
+            # Only replace values the user did not set explicitly.
+            if not os.getenv("ISAII_LLM_MODEL"):
+                self.llm_model = GEMINI_DEFAULT_LLM
+            if not os.getenv("ISAII_EMBEDDING_MODEL"):
+                self.embedding_model = GEMINI_DEFAULT_EMBEDDING
+            if not os.getenv("ISAII_EMBEDDING_PREFIXES"):
+                self.embedding_prefixes = False  # Gemini uses task types instead
+            if not os.getenv("ISAII_COLLECTION_NAME"):
+                # Different embedding model = different vector space: never mix them.
+                self.collection_name = "company_knowledge_gemini"
+
     @property
     def max_upload_bytes(self) -> int:
         return int(self.max_upload_mb * 1024 * 1024)
@@ -110,12 +138,14 @@ class Settings:
         ):
             if size <= 0 or overlap < 0 or overlap >= size:
                 raise ValueError(f"Invalid {label} chunking config: size={size}, overlap={overlap}")
+        if self.llm_provider not in {"ollama", "gemini"}:
+            raise ValueError("llm_provider must be 'ollama' or 'gemini'")
         if not 0.0 <= self.relevance_threshold <= 1.0:
             raise ValueError("relevance_threshold must be between 0 and 1")
 
     def public_view(self) -> dict:
         """Settings that are safe to show in the UI (no paths, no URLs)."""
-        hidden = {"ollama_base_url", "chroma_dir", "knowledge_dir", "cors_origins", "crawl_user_agent", "frame_ancestors"}
+        hidden = {"gemini_api_key", "ollama_base_url", "chroma_dir", "knowledge_dir", "cors_origins", "crawl_user_agent", "frame_ancestors"}
         out = {}
         for f in fields(self):
             if f.name in hidden:
@@ -123,4 +153,5 @@ class Settings:
             value = getattr(self, f.name)
             out[f.name] = list(value) if isinstance(value, tuple) else value
         out["max_upload_bytes"] = self.max_upload_bytes
+        out["gemini_api_key_configured"] = bool(self.gemini_api_key)
         return out

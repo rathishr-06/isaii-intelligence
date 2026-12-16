@@ -47,10 +47,10 @@ FRONTEND_DIR = PROJECT_ROOT / "frontend"
 
 
 def _build_default_service(settings: Settings) -> RAGService:
-    from .embedding_service import build_ollama_embeddings
-    from .generation_service import build_llm
+    from .embedding_service import build_embeddings
+    from .generation_service import build_chat_model
 
-    return RAGService(settings, build_ollama_embeddings(settings), build_llm(settings))
+    return RAGService(settings, build_embeddings(settings), build_chat_model(settings))
 
 
 def _safe_frame_ancestors(value: str) -> str:

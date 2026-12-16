@@ -1,0 +1,25 @@
+# Render Blueprint: https://render.com/docs/blueprint-spec
+# Free web service running Isaii Intelligence with the Gemini API as the model
+# provider (Render's free plan cannot run Ollama). See docs/deploy_render.md.
+services:
+  - type: web
+    name: isaii-intelligence
+    runtime: python
+    plan: free
+    region: singapore
+    branch: main
+    buildCommand: pip install -r requirements.txt
+    startCommand: bash deploy/render-start.sh
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.11"
+      - key: ISAII_LLM_PROVIDER
+        value: gemini
+      - key: GEMINI_API_KEY
+        sync: false          # Render asks for the value when you create the Blueprint
+      - key: ISAII_CHROMA_DIR
+        value: /tmp/chroma_db
+      - key: ISAII_LLM_TIMEOUT_SECONDS
+        value: "120"

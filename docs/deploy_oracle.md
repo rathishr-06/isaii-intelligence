@@ -24,6 +24,20 @@ Browser ──https──▶ Caddy (:443, Let's Encrypt) ──▶ uvicorn 127.0
 - **Speed.** Answers run on CPU (4 ARM cores). Expect roughly 10–40 seconds per answer. The
   first question after a restart is slower while the model loads.
 
+## Fastest path (no SSH, no commands)
+
+1. Create the account (Step 1).
+2. In the *Create instance* form (Step 2), also open **Show advanced options → Management →
+   Initialization script → Paste cloud-init script** and paste the whole of
+   [`deploy/oracle/cloud-init.sh`](../deploy/oracle/cloud-init.sh).
+3. Open ports 80/443 (Step 3).
+4. Wait 20–25 minutes after the VM shows *Running*, then open
+   `https://<public-ip-with-dashes>.sslip.io` (for IP `203.0.113.10` that is
+   `https://203-0-113-10.sslip.io`).
+
+Steps 4–5 below are only needed if you skipped the initialization script, or to look at logs
+(`sudo tail -f /var/log/isaii-setup.log`).
+
 ## Step 1: Create the account
 
 1. Go to <https://www.oracle.com/cloud/free/> → **Start for free**.

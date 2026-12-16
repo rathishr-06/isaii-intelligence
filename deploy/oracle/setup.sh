@@ -43,8 +43,9 @@ log "public address will be https://${DOMAIN}"
 # ---------------------------------------------------------------- packages
 log "1/5 installing system packages"
 export DEBIAN_FRONTEND=noninteractive
-apt-get update -y
-apt-get install -y git curl python3 python3-venv python3-pip caddy \
+APT_OPTS=(-o DPkg::Lock::Timeout=900)  # first boot: wait for unattended-upgrades
+apt-get "${APT_OPTS[@]}" update -y
+apt-get "${APT_OPTS[@]}" install -y git curl python3 python3-venv python3-pip caddy \
   iptables-persistent netfilter-persistent
 
 # ---------------------------------------------------------------- swap

@@ -1,0 +1,50 @@
+# Runs the test suite on every push to main, then mirrors the repository to a
+# Hugging Face Space (which rebuilds the Docker image).
+#
+# One-time setup (see docs/deployment.md):
+#   * Repository secret   HF_TOKEN  = a Hugging Face access token with "write" permission
+#   * Repository variable HF_SPACE  = <hf-username>/<space-name>
+# Without HF_SPACE the deploy job is skipped; tests still run.
+name: Test and deploy to Hugging Face
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: hf-deploy
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements-dev.txt
+      - run: python -m pytest -q -rs
+
+  deploy:
+    needs: test
+    if: ${{ vars.HF_SPACE != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Push to the Hugging Face Space
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_SPACE: ${{ vars.HF_SPACE }}
+        run: |
+          if [ -z "$HF_TOKEN" ]; then
+            echo "::error::Repository secret HF_TOKEN is not set."
+            exit 1
+          fi
+          HF_USER="${HF_SPACE%%/*}"
+          git push --force "https://${HF_USER}:${HF_TOKEN}@huggingface.co/spaces/${HF_SPACE}" HEAD:main
+          echo "Pushed. Build progress: https://huggingface.co/spaces/${HF_SPACE}?logs=build"

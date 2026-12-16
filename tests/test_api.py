@@ -177,3 +177,20 @@ def test_model_unavailable_maps_to_503(settings):
         c.post("/upload", files={"file": ("a.txt", COMPANY_TEXT.encode(), "text/plain")})
         r = c.post("/chat", json={"question": "Which robot moves pallets between storage racks?"})
         assert r.status_code == 503 and r.json()["error"]["code"] == "model_unavailable"
+
+
+def test_frame_ancestors_configurable(settings, rag):
+    from fastapi.testclient import TestClient
+
+    from app.main import create_app
+
+    settings.frame_ancestors = "https://huggingface.co"
+    with TestClient(create_app(rag)) as c:
+        r = c.get("/")
+        assert "frame-ancestors https://huggingface.co" in r.headers["content-security-policy"]
+        assert "x-frame-options" not in r.headers
+    settings.frame_ancestors = "https://x.com; script-src *"  # injection attempt -> safe default
+    with TestClient(create_app(rag)) as c:
+        r = c.get("/")
+        assert "frame-ancestors 'none'" in r.headers["content-security-policy"]
+        assert r.headers["x-frame-options"] == "DENY"

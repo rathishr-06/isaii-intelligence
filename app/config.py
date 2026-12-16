@@ -80,6 +80,12 @@ class Settings:
     crawl_max_page_bytes: int = field(default_factory=lambda: _env("CRAWL_MAX_PAGE_BYTES", 2_000_000, int))
     crawl_user_agent: str = "IsaiiIntelligenceBot/1.0 (+unofficial RAG prototype)"
 
+    # ---- Embedding in other sites --------------------------------------
+    # Space-separated origins allowed to show the dashboard in an iframe.
+    # "'none'" (default) forbids framing. The Docker image sets
+    # https://huggingface.co so the Hugging Face Space page can display it.
+    frame_ancestors: str = field(default_factory=lambda: _env("FRAME_ANCESTORS", "'none'"))
+
     # ---- Questions --------------------------------------------------------
     max_question_chars: int = 1000
 
@@ -109,7 +115,7 @@ class Settings:
 
     def public_view(self) -> dict:
         """Settings that are safe to show in the UI (no paths, no URLs)."""
-        hidden = {"ollama_base_url", "chroma_dir", "knowledge_dir", "cors_origins", "crawl_user_agent"}
+        hidden = {"ollama_base_url", "chroma_dir", "knowledge_dir", "cors_origins", "crawl_user_agent", "frame_ancestors"}
         out = {}
         for f in fields(self):
             if f.name in hidden:

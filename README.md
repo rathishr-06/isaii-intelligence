@@ -1,3 +1,14 @@
+---
+title: Isaii Intelligence
+emoji: 🔎
+colorFrom: blue
+colorTo: indigo
+sdk: docker
+app_port: 7860
+pinned: false
+short_description: Interactive RAG pipeline observatory (prototype)
+---
+
 # Isaii Intelligence
 
 **An interactive RAG pipeline observatory for company knowledge.**
@@ -31,8 +42,9 @@ tokenizer can't load), the UI says "unavailable" rather than guessing.
 9. [How the RAG pipeline works](#how-the-rag-pipeline-works)
 10. [Testing](#testing)
 11. [Configuration](#configuration)
-12. [Known limitations](#known-limitations)
-13. [Further documentation](#further-documentation)
+12. [Deployment](#deployment)
+13. [Known limitations](#known-limitations)
+14. [Further documentation](#further-documentation)
 
 ---
 
@@ -338,6 +350,27 @@ ISAII_COMPANY_NAME="Example Corp" ISAII_RELEVANCE_THRESHOLD=0.55 uvicorn app.mai
 > If you change `ISAII_EMBEDDING_MODEL` or `ISAII_EMBEDDING_PREFIXES`, delete `chroma_db/` and re-index.
 > Vectors from different models (or prefix settings) can't be compared.
 
+## Deployment
+
+The repository is ready for a **Hugging Face Docker Space**: one container runs
+the app plus Ollama on CPU, with the models baked into the image. Every push to
+`main` can deploy automatically through GitHub Actions. Step-by-step guide:
+[docs/deployment.md](docs/deployment.md).
+
+To run the same container locally:
+
+```bash
+docker build -t isaii .
+```
+
+```bash
+docker run -p 7860:7860 isaii
+```
+
+Then open <http://127.0.0.1:7860/>.
+
+> The YAML block at the top of this README is Hugging Face Space configuration.
+
 ## Known limitations
 
 * **The relevance threshold (0.5) is a starting point, not a calibrated value.** Use the Evaluation section with your own questions to tune it.
@@ -362,4 +395,5 @@ ISAII_COMPANY_NAME="Example Corp" ISAII_RELEVANCE_THRESHOLD=0.55 uvicorn app.mai
 | [docs/evaluation.md](docs/evaluation.md) | Metrics and how to read them |
 | [docs/api_reference.md](docs/api_reference.md) | Every endpoint with examples |
 | [docs/troubleshooting.md](docs/troubleshooting.md) | Common problems and the test inventory |
+| [docs/deployment.md](docs/deployment.md) | Deploying to a Hugging Face Space |
 | [docs/phase1_audit.md](docs/phase1_audit.md) | Initial repository audit |

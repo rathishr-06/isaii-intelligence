@@ -16,6 +16,7 @@ status as the backend reports it.
 from __future__ import annotations
 
 import logging
+import re
 from pathlib import Path
 
 from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
@@ -50,6 +51,13 @@ def _build_default_service(settings: Settings) -> RAGService:
     from .generation_service import build_llm
 
     return RAGService(settings, build_ollama_embeddings(settings), build_llm(settings))
+
+
+def _safe_frame_ancestors(value: str) -> str:
+    """Allow only "'none'", "'self'" or https origins (prevents header injection)."""
+    parts = value.split()
+    ok = parts and all(p in ("'none'", "'self'") or re.fullmatch(r"https://[A-Za-z0-9.-]+(:\d+)?", p) for p in parts)
+    return " ".join(parts) if ok else "'none'"
 
 
 async def _read_upload(file: UploadFile, max_bytes: int) -> bytes:
@@ -87,16 +95,19 @@ def create_app(rag: RAGService | None = None, settings: Settings | None = None) 
         allow_headers=["Content-Type"],
     )
 
+    frame_ancestors = _safe_frame_ancestors(settings.frame_ancestors)
+
     @app.middleware("http")
     async def security_headers(request: Request, call_next):
         response = await call_next(request)
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"
-        response.headers["X-Frame-Options"] = "DENY"
+        if frame_ancestors == "'none'":
+            response.headers["X-Frame-Options"] = "DENY"
         if request.url.path == "/" or request.url.path.startswith("/static"):
             response.headers["Content-Security-Policy"] = (
                 "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; "
-                "connect-src 'self'; frame-ancestors 'none'"
+                f"connect-src 'self'; frame-ancestors {frame_ancestors}"
             )
         return response
 

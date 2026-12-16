@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Isaii Intelligence · RAG Pipeline Observatory</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/script.js" defer></script>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">ii</div>
+      <div>
+        <div class="brand-name">Isaii Intelligence</div>
+        <div class="brand-sub">RAG pipeline observatory</div>
+      </div>
+    </div>
+    <nav aria-label="Sections">
+      <div class="nav-group">Overview</div>
+      <a href="#overview" data-section="overview">Overview</a>
+      <div class="nav-group">Indexing pipeline</div>
+      <a href="#ingestion" data-section="ingestion">Document Ingestion</a>
+      <a href="#preprocessing" data-section="preprocessing">Preprocessing</a>
+      <a href="#chunks" data-section="chunks">Chunk Explorer</a>
+      <a href="#embeddings" data-section="embeddings">Embedding Explorer</a>
+      <a href="#vectors" data-section="vectors">Vector Database</a>
+      <div class="nav-group">Query pipeline</div>
+      <a href="#pipeline" data-section="pipeline">RAG Pipeline &amp; Ask</a>
+      <a href="#retrieval" data-section="retrieval">Retrieval Inspector</a>
+      <a href="#context" data-section="context">Context Inspector</a>
+      <div class="nav-group">Quality &amp; operations</div>
+      <a href="#evaluation" data-section="evaluation">Evaluation</a>
+      <a href="#performance" data-section="performance">Performance Monitor</a>
+      <a href="#system" data-section="system">API / System Health</a>
+    </nav>
+    <p class="disclaimer">Unofficial technical prototype. Not affiliated with or endorsed by any company whose public information is indexed.</p>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <button class="icon-btn menu-btn" id="menuBtn" aria-label="Toggle navigation">☰</button>
+      <h1 id="sectionTitle">Overview</h1>
+      <div class="topbar-status" id="topStatus" aria-live="polite"></div>
+    </header>
+
+    <!-- 1. OVERVIEW -->
+    <section id="overview" class="section" data-title="Overview">
+      <p class="lead">Every number on this dashboard comes from the running backend: real extraction, chunking, embeddings, ChromaDB queries and Qwen generations. Nothing is simulated. When a value isn't available, it says so.</p>
+      <div class="tiles" id="overviewTiles"></div>
+      <div class="grid-2">
+        <div class="card">
+          <h2>How a question becomes an answer</h2>
+          <div id="overviewFlow" class="flow-mini"></div>
+        </div>
+        <div class="card">
+          <h2>Recent runs <span class="muted small">(in-memory, since server start)</span></h2>
+          <div id="overviewRuns"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. INGESTION -->
+    <section id="ingestion" class="section" data-title="Document Ingestion" hidden>
+      <div class="grid-2">
+        <div class="card">
+          <h2>Upload a company document</h2>
+          <p class="muted">PDF, DOCX, TXT or MD. The file is validated, extracted, cleaned, chunked, embedded and stored. Each stage below updates only when the backend reports it.</p>
+          <form id="uploadForm" class="form-row">
+            <input type="file" id="uploadFile" accept=".pdf,.docx,.txt,.md" required>
+            <button class="btn primary" type="submit">Upload &amp; index</button>
+          </form>
+          <div id="uploadLimits" class="muted small"></div>
+        </div>
+        <div class="card">
+          <h2>Crawl the public company website</h2>
+          <p class="muted">Same-site only, robots.txt respected, private/internal addresses blocked.</p>
+          <form id="crawlForm" class="form-row">
+            <input type="url" id="crawlUrl" placeholder="https://www.company-website.com/" required>
+            <input type="number" id="crawlPages" min="1" max="25" value="5" aria-label="Max pages" class="narrow">
+            <button class="btn primary" type="submit">Crawl &amp; index</button>
+          </form>
+          <div class="form-row">
+            <button class="btn" id="ingestKbBtn" type="button">Index the local knowledge folder</button>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Ingestion run <span id="ingestRunLabel" class="muted small"></span></h2>
+        <div id="ingestStages" class="stage-list"><p class="muted">Start an upload or crawl to see its real stage-by-stage execution.</p></div>
+        <div id="ingestResult"></div>
+      </div>
+    </section>
+
+    <!-- 3. PREPROCESSING -->
+    <section id="preprocessing" class="section" data-title="Preprocessing" hidden>
+      <div class="card">
+        <h2>Text preprocessing</h2>
+        <p class="muted">Shows the cleaning operations that actually ran on the last previewed document. Run a preview in the <a href="#chunks">Chunk Explorer</a> or pick a file here. Previews never index anything.</p>
+        <form id="preForm" class="form-row">
+          <input type="file" id="preFile" accept=".pdf,.docx,.txt,.md" required>
+          <button class="btn primary" type="submit">Preview preprocessing</button>
+        </form>
+      </div>
+      <div id="preEmpty" class="card muted">No preview yet.</div>
+      <div id="preBody" hidden>
+        <div class="tiles" id="preTiles"></div>
+        <div class="card">
+          <h2>Operations performed</h2>
+          <div id="preOps"></div>
+          <p class="muted small">Not performed: OCR, spell-correction, stemming, stop-word removal, lower-casing. Embedding models work best on natural text.</p>
+        </div>
+        <div class="card">
+          <h2>Before / after</h2>
+          <div class="compare">
+            <div><h3>Extracted (original)</h3><pre id="preOriginal" class="textbox"></pre></div>
+            <div><h3>Cleaned (what gets chunked)</h3><pre id="preCleaned" class="textbox"></pre></div>
+          </div>
+          <p id="preTruncNote" class="muted small" hidden>Text was truncated for display; processing used the full text.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. CHUNKS -->
+    <section id="chunks" class="section" data-title="Chunk Explorer" hidden>
+      <div class="card">
+        <h2>Preview chunking <span class="badge">does not index</span></h2>
+        <form id="chunkForm" class="chunk-form">
+          <div class="form-row">
+            <label class="radio"><input type="radio" name="chunkSrc" value="file" checked> File</label>
+            <label class="radio"><input type="radio" name="chunkSrc" value="text"> Pasted text</label>
+          </div>
+          <input type="file" id="chunkFile" accept=".pdf,.docx,.txt,.md">
+          <textarea id="chunkText" rows="5" placeholder="Paste company text here…" hidden></textarea>
+          <div class="form-row">
+            <label>Chunk size (chars) <input type="number" id="chunkSize" min="50" max="8000" class="narrow"></label>
+            <label>Overlap (chars) <input type="number" id="chunkOverlap" min="0" max="4000" class="narrow"></label>
+            <button class="btn primary" type="submit">Generate preview</button>
+            <button class="btn" type="button" id="chunkIndexBtn" hidden>Index this file for real</button>
+          </div>
+          <p class="muted small" id="chunkCfgNote"></p>
+        </form>
+      </div>
+      <div id="chunkEmpty" class="card muted">No preview yet.</div>
+      <div id="chunkBody" hidden>
+        <div class="tiles" id="chunkTiles"></div>
+        <div class="card">
+          <h2>Chunk timeline <span class="muted small">position of every chunk in the document; overlaps shaded</span></h2>
+          <div id="chunkTimeline" class="timeline chart"></div>
+        </div>
+        <div class="explorer">
+          <div class="card explorer-list">
+            <div class="form-row">
+              <input type="search" id="chunkSearch" placeholder="Search chunk text…">
+              <select id="chunkPage" aria-label="Filter by page"><option value="">All pages</option></select>
+              <select id="chunkSort" aria-label="Sort">
+                <option value="index">Order in document</option>
+                <option value="tokens_desc">Tokens: high → low</option>
+                <option value="tokens_asc">Tokens: low → high</option>
+                <option value="chars_desc">Characters: high → low</option>
+              </select>
+            </div>
+            <div id="chunkCount" class="muted small"></div>
+            <div id="chunkCards" class="chunk-cards"></div>
+          </div>
+          <div class="card explorer-detail" id="chunkDetail"><p class="muted">Select a chunk to inspect it.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. EMBEDDINGS -->
+    <section id="embeddings" class="section" data-title="Embedding Explorer" hidden>
+      <div class="grid-2">
+        <div class="card">
+          <h2>Embed a piece of text</h2>
+          <form id="embForm">
+            <textarea id="embText" rows="4" required placeholder="e.g. Our consulting team designs factory automation projects."></textarea>
+            <div class="form-row">
+              <label class="radio"><input type="radio" name="embMode" value="document" checked> As a document chunk</label>
+              <label class="radio"><input type="radio" name="embMode" value="query"> As a question</label>
+              <button class="btn primary" type="submit">Generate embedding</button>
+            </div>
+          </form>
+          <div id="embResult"></div>
+        </div>
+        <div class="card info">
+          <h2>What is an embedding?</h2>
+          <p>An embedding model turns text into a fixed-length list of numbers (a <b>vector</b>). Texts with similar <em>meaning</em> produce vectors pointing in similar directions, even when they use different words.</p>
+          <p><b>Why generate them?</b> So the system can find relevant chunks by meaning, not just keyword matching.</p>
+          <p><b>How meaning becomes numbers:</b> no single number means "price" or "robot". Meaning is spread across all dimensions, and only the <em>direction</em> of the whole vector matters for comparison (cosine similarity).</p>
+          <p><b>Why consistency matters:</b> chunks and questions must be embedded by the <em>same model</em>. Vectors from different models live in different spaces, so comparing them gives meaningless scores. This platform also adds nomic-embed-text's task prefixes (<code>search_document:</code> / <code>search_query:</code>) consistently.</p>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Compare two texts</h2>
+        <form id="cmpForm" class="grid-2">
+          <textarea id="cmpA" rows="3" required placeholder="A question, e.g. What services do you offer?"></textarea>
+          <textarea id="cmpB" rows="3" required placeholder="A chunk, e.g. We provide consulting and support services."></textarea>
+          <div class="form-row"><button class="btn primary" type="submit">Compute cosine similarity</button></div>
+        </form>
+        <div id="cmpResult"></div>
+      </div>
+    </section>
+
+    <!-- 6. VECTORS -->
+    <section id="vectors" class="section" data-title="Vector Database" hidden>
+      <div class="tiles" id="vsTiles"></div>
+      <div class="card info">
+        <h2>Documents, chunks, embeddings, records, metadata</h2>
+        <dl class="defs">
+          <dt>Document</dt><dd>One uploaded file or crawled web page. Identified by <code>document_id</code> (from a SHA-256 hash).</dd>
+          <dt>Chunk</dt><dd>A piece of a document's cleaned text, produced by the splitter. Identified by <code>chunk_id</code> = <code>document_id:index</code>.</dd>
+          <dt>Embedding</dt><dd>The vector computed from one chunk by the embedding model.</dd>
+          <dt>Vector record</dt><dd>What ChromaDB stores per chunk: id + embedding + chunk text + metadata.</dd>
+          <dt>Metadata</dt><dd>Facts about a chunk (source type, filename/URL, page, chunk index, hash, model) used for filtering and citations.</dd>
+        </dl>
+      </div>
+      <div class="card">
+        <h2>Indexed documents</h2>
+        <div id="vsDocs"></div>
+      </div>
+      <div class="card">
+        <h2>Vector record explorer</h2>
+        <form id="vsFilter" class="form-row wrap">
+          <select id="vsSource" aria-label="Source type"><option value="">Any source type</option></select>
+          <select id="vsFilename" aria-label="Filename"><option value="">Any filename</option></select>
+          <select id="vsDocId" aria-label="Document ID"><option value="">Any document</option></select>
+          <input type="number" id="vsChunkIdx" min="0" placeholder="Chunk index" class="narrow">
+          <input type="search" id="vsText" placeholder="Text contains (case-sensitive)">
+          <button class="btn primary" type="submit">Apply</button>
+        </form>
+        <div id="vsRecords"></div>
+        <div class="pager"><button class="btn" id="vsPrev">← Prev</button><span id="vsPageInfo" class="muted small"></span><button class="btn" id="vsNext">Next →</button></div>
+      </div>
+    </section>
+
+    <!-- 9. PIPELINE + ASK -->
+    <section id="pipeline" class="section" data-title="RAG Pipeline & Ask" hidden>
+      <div class="card">
+        <form id="askForm" class="ask">
+          <input type="text" id="askInput" maxlength="1000" placeholder="Ask a question about the company…" required>
+          <button class="btn primary" type="submit" id="askBtn">Ask</button>
+        </form>
+        <p class="muted small">Stages light up only when the backend confirms them. Generation is not streamed: the LLM stage shows "running" until Ollama returns, then the measured time.</p>
+      </div>
+      <div class="pipeline-layout">
+        <div class="card">
+          <h2>Pipeline <span class="muted small">click a stage to inspect it</span></h2>
+          <div id="pipeDiagram" class="pipe"></div>
+          <div class="legend-row" id="pipeLegend"></div>
+        </div>
+        <div class="card" id="stageInspector"><p class="muted">Select a stage.</p></div>
+      </div>
+      <div class="card">
+        <h2>Answer</h2>
+        <div id="answerBox"><p class="muted">Ask a question to see the answer and its citations.</p></div>
+      </div>
+    </section>
+
+    <!-- 7. RETRIEVAL -->
+    <section id="retrieval" class="section" data-title="Retrieval Inspector" hidden>
+      <div class="card info">
+        <h2>How scores work</h2>
+        <p>ChromaDB returns a <b>cosine distance</b> for each candidate (0 = same direction, 2 = opposite; <em>lower is closer</em>). This platform converts it to a <b>relevance score = 1 − distance</b>, which is the cosine similarity (<em>higher is more relevant</em>). A candidate is <b>accepted</b> if relevance ≥ threshold, it isn't a duplicate of a higher-ranked chunk, and the context limit hasn't been reached.</p>
+      </div>
+      <div id="retEmpty" class="card muted">No query yet. Ask a question on the <a href="#pipeline">RAG Pipeline</a> page.</div>
+      <div id="retBody" hidden>
+        <div class="tiles" id="retTiles"></div>
+        <div class="card">
+          <h2>Relevance of each candidate <span class="muted small">vertical line = threshold</span></h2>
+          <div id="retChart" class="chart"></div>
+          <details class="table-view"><summary>Table view</summary><div id="retTable"></div></details>
+        </div>
+        <div class="card" id="retDetail"><p class="muted">Click a candidate bar to inspect it.</p></div>
+      </div>
+    </section>
+
+    <!-- 8. CONTEXT -->
+    <section id="context" class="section" data-title="Context Inspector" hidden>
+      <div id="ctxEmpty" class="card muted">No context yet. Context is built only when at least one chunk is accepted.</div>
+      <div id="ctxBody" hidden>
+        <div class="tiles" id="ctxTiles"></div>
+        <div class="card">
+          <h2>Retrieved chunks → final context</h2>
+          <div id="ctxFlow"></div>
+        </div>
+        <div class="card">
+          <h2>Exact context sent to the LLM</h2>
+          <pre id="ctxText" class="textbox tall"></pre>
+        </div>
+        <div class="grid-2">
+          <div class="card"><h2>System prompt</h2><pre id="ctxSystem" class="textbox"></pre></div>
+          <div class="card"><h2>User prompt (context + question)</h2><pre id="ctxUser" class="textbox"></pre></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 10. EVALUATION -->
+    <section id="evaluation" class="section" data-title="Evaluation" hidden>
+      <div class="grid-2">
+        <div class="card">
+          <h2>Evaluation dataset</h2>
+          <p class="muted small">One question per row. Expected sources are filename or URL fragments (comma-separated). Every question runs through the real pipeline.</p>
+          <div id="evalRows"></div>
+          <div class="form-row">
+            <button class="btn" id="evalAdd" type="button">+ Add question</button>
+            <button class="btn primary" id="evalRun" type="button">Run evaluation</button>
+          </div>
+        </div>
+        <div class="card info">
+          <h2>What is measured</h2>
+          <dl class="defs">
+            <dt>Retrieval quality</dt><dd><code>context_recall_source</code>: did accepted chunks include the expected sources? <code>context_precision_source</code>: what share of accepted chunks came from them?</dd>
+            <dt>Generation quality</dt><dd><code>answer_token_f1</code>: word overlap with the expected answer (lexical, so paraphrases score lower).</dd>
+            <dt>Groundedness</dt><dd><code>citation_validity</code>: citations point to real context blocks. <code>lexical_support</code>: share of answer words present in the context (a hallucination <em>signal</em>, not proof).</dd>
+            <dt>End-to-end</dt><dd><code>abstention_correct</code>: did it refuse exactly when it should?</dd>
+          </dl>
+          <p class="muted small">LLM-judged metrics (RAGAS/DeepEval faithfulness, answer relevancy) are <b>not run</b> in this prototype and are never shown as measured.</p>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Results <span id="evalStatus" class="muted small"></span></h2>
+        <div id="evalResults"><p class="muted">No evaluation run yet.</p></div>
+      </div>
+    </section>
+
+    <!-- 11. PERFORMANCE -->
+    <section id="performance" class="section" data-title="Performance Monitor" hidden>
+      <div class="card">
+        <h2>Current request <span id="perfRunLabel" class="muted small"></span></h2>
+        <div id="perfCurrent"><p class="muted">No query run selected yet.</p></div>
+      </div>
+      <div class="card">
+        <h2>Historical averages <span class="muted small">(completed stages of runs held in memory)</span></h2>
+        <div class="tiles" id="perfTiles"></div>
+        <div id="perfHist" class="chart"></div>
+        <details class="table-view"><summary>Table view</summary><div id="perfTable"></div></details>
+      </div>
+      <div class="card">
+        <h2>Run history</h2>
+        <div id="perfRuns"></div>
+      </div>
+    </section>
+
+    <!-- 12. SYSTEM -->
+    <section id="system" class="section" data-title="API / System Health" hidden>
+      <div class="tiles" id="sysTiles"></div>
+      <div class="grid-2">
+        <div class="card"><h2>Configuration (public)</h2><div id="sysConfig"></div></div>
+        <div class="card">
+          <h2>API</h2>
+          <p>Interactive documentation: <a href="/docs" target="_blank" rel="noopener">Swagger UI (/docs)</a> · <a href="/redoc" target="_blank" rel="noopener">ReDoc</a></p>
+          <div id="sysEndpoints"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div id="tooltip" class="tooltip" role="tooltip" hidden></div>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>

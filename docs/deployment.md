@@ -4,6 +4,10 @@ The app runs as a **Docker Space**: one container with FastAPI + Ollama (CPU) +
 ChromaDB. The free "CPU basic" hardware (2 vCPU, 16 GB RAM) is enough for
 `qwen2.5:3b` and `nomic-embed-text`, but slow. Read [What to expect](#what-to-expect) first.
 
+> **Note (December 2026):** Hugging Face now requires a paid PRO plan to create
+> Docker Spaces; free accounts can only create Static Spaces, which cannot run this app.
+> For a free way to share the app, see [sharing_from_laptop.md](sharing_from_laptop.md).
+
 ## How it fits together
 
 | File | Purpose |

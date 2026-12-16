@@ -352,7 +352,10 @@ ISAII_COMPANY_NAME="Example Corp" ISAII_RELEVANCE_THRESHOLD=0.55 uvicorn app.mai
 
 ## Deployment
 
-The repository is ready for a **Hugging Face Docker Space**: one container runs
+**Free option, used for demos:** run the app on your laptop and share it with a
+temporary Cloudflare Tunnel link. See [docs/sharing_from_laptop.md](docs/sharing_from_laptop.md).
+
+**Hugging Face (needs a paid PRO plan for Docker Spaces):** the repository is ready for a **Hugging Face Docker Space**: one container runs
 the app plus Ollama on CPU, with the models baked into the image. Every push to
 `main` can deploy automatically through GitHub Actions. Step-by-step guide:
 [docs/deployment.md](docs/deployment.md).
@@ -396,4 +399,5 @@ Then open <http://127.0.0.1:7860/>.
 | [docs/api_reference.md](docs/api_reference.md) | Every endpoint with examples |
 | [docs/troubleshooting.md](docs/troubleshooting.md) | Common problems and the test inventory |
 | [docs/deployment.md](docs/deployment.md) | Deploying to a Hugging Face Space |
+| [docs/sharing_from_laptop.md](docs/sharing_from_laptop.md) | Sharing the app for free from your laptop with a Cloudflare Tunnel link |
 | [docs/phase1_audit.md](docs/phase1_audit.md) | Initial repository audit |
